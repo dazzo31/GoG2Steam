@@ -19,7 +19,7 @@ Why you’ll love it:
 - Smooth UX: Interactive menu to pick your Steam user and tweak options, or run fully unattended
 - Optional verification: Debug mode can read back the written file and show what’s inside
 
-Make Steam your single launcher — keep friends, overlays, controller configs, and playtime tracking in one place.
+Make Steam your single launcher: keep friends, overlays, controller configs, and playtime tracking in one place.
 
 ## Safety & Data Preservation (v1.2.0)
 
@@ -152,7 +152,7 @@ All parameters:
 ## Notes
 
 - After writing, you’ll be prompted to launch Steam (interactive mode). Otherwise, restart Steam to see new shortcuts
-- Existing non‑Steam shortcuts are preserved and merged intelligently — no duplicates
+- Existing non‑Steam shortcuts are preserved and merged intelligently, with no duplicates
 - Database and installation paths are auto‑detected in most setups
 - Special characters in titles/paths are handled correctly
 - Re‑running the script is safe; it will only add new games
