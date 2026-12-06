@@ -67,7 +67,7 @@ function Initialize-SQLiteConnection {
                     }
                     
                     # Install System.Data.SQLite package
-                    Install-Package System.Data.SQLite.Core -Force -Scope CurrentUser | Out-Null
+                    Install-Package System.Data.SQLite.Core -RequiredVersion 1.0.119 -Force -Scope CurrentUser | Out-Null
                     Write-Host "SQLite package installed successfully." -ForegroundColor Green
                 } catch {
                     throw "Failed to install System.Data.SQLite package: $_"
