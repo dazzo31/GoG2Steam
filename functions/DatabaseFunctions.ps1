@@ -58,7 +58,7 @@ function Initialize-SQLiteConnection {
                 try {
                     # Ensure NuGet provider is available
                     if (-not (Get-PackageProvider -Name NuGet -ErrorAction SilentlyContinue)) {
-                        Install-PackageProvider -Name NuGet -Force -Scope CurrentUser | Out-Null
+                        Install-PackageProvider -Name NuGet -RequiredVersion 2.8.5.208 -Force -Scope CurrentUser | Out-Null
                     }
                     
                     # Register PSGallery if not already registered
