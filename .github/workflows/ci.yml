@@ -21,6 +21,7 @@ jobs:
       - name: Run PSScriptAnalyzer
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           Install-Module -Name PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force
           $results = Invoke-ScriptAnalyzer -Path ./ -Recurse -Severity Error, Warning
           if ($results) {
@@ -36,6 +37,7 @@ jobs:
       - name: Syntax & Dot-Source Validation
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           $env:GOG2STEAM_TEST = '1'
           . ./GoG2Steam.ps1
           Write-Host "GoG2Steam.ps1 dot-sourced successfully without syntax errors." -ForegroundColor Green
@@ -43,7 +45,12 @@ jobs:
       - name: Run Pester Tests
         shell: pwsh
         run: |
-          Invoke-Pester -Configuration @{ Run = @{ Path = './tests/GoG2Steam.Tests.ps1' }; Output = @{ Verbosity = 'Detailed' } }
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-Module -ListAvailable -Name Pester | Where-Object { $_.Version -eq [version]'5.7.1' })) {
+            Install-Module -Name Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force
+          }
+          Import-Module Pester -RequiredVersion 5.7.1 -ErrorAction Stop
+          Invoke-Pester -Configuration @{ Run = @{ Path = './tests/GoG2Steam.Tests.ps1'; Exit = $true }; Output = @{ Verbosity = 'Detailed' } }
 
       - name: Windows PowerShell 5.1 Safety Regression Suite
         shell: powershell

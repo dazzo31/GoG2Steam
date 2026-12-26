@@ -56,6 +56,9 @@ function Initialize-SQLiteConnection {
                 if ($NoInstall) { throw 'SQLite dependency is missing. Install it before running a dry run.' }
                 Write-Host "System.Data.SQLite package not found. Installing..." -ForegroundColor Yellow
                 try {
+                    # Enforce TLS 1.2 for NuGet/PSGallery downloads
+                    [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor [System.Net.SecurityProtocolType]::Tls12
+
                     # Ensure NuGet provider is available
                     if (-not (Get-PackageProvider -Name NuGet -ErrorAction SilentlyContinue)) {
                         Install-PackageProvider -Name NuGet -RequiredVersion 2.8.5.208 -Force -Scope CurrentUser | Out-Null
@@ -68,15 +71,44 @@ function Initialize-SQLiteConnection {
                     
                     # Install System.Data.SQLite package
                     Install-Package System.Data.SQLite.Core -RequiredVersion 1.0.119 -Force -Scope CurrentUser | Out-Null
+                    $sqlitePackageInstalled = Get-Package -Name System.Data.SQLite.Core -RequiredVersion 1.0.119 -ErrorAction Stop
                     Write-Host "SQLite package installed successfully." -ForegroundColor Green
                 } catch {
                     throw "Failed to install System.Data.SQLite package: $_"
                 }
             }
 
-            # Try to load the assembly after installation
+            # Resolve and verify the assembly from the installed package instead of using deprecated LoadWithPartialName
             try {
-                [System.Reflection.Assembly]::LoadWithPartialName("System.Data.SQLite") | Out-Null
+                $packageSource = $sqlitePackageInstalled | Select-Object -First 1 -ExpandProperty Source -ErrorAction SilentlyContinue
+                $packageDir = if ($packageSource) { Split-Path -Path $packageSource -Parent } else { $null }
+                $resolvedDll = $null
+                if ($packageDir -and (Test-Path -LiteralPath $packageDir)) {
+                    $preferredTfms = if ($PSVersionTable.PSEdition -eq 'Core') {
+                        @('netstandard2.1', 'netstandard2.0', 'net46')
+                    } else {
+                        @('net46', 'net451', 'net45', 'net40', 'netstandard2.0')
+                    }
+                    foreach ($tfm in $preferredTfms) {
+                        $candidate = Join-Path $packageDir "lib\$tfm\System.Data.SQLite.dll"
+                        if (Test-Path -LiteralPath $candidate) {
+                            $resolvedDll = $candidate
+                            break
+                        }
+                    }
+                    if (-not $resolvedDll) {
+                        $found = Get-ChildItem -Path $packageDir -Filter 'System.Data.SQLite.dll' -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
+                        if ($found) { $resolvedDll = $found.FullName }
+                    }
+                }
+                if (-not $resolvedDll) {
+                    throw "Could not locate System.Data.SQLite.dll in installed package directory."
+                }
+                $sig = Get-AuthenticodeSignature -FilePath $resolvedDll
+                if ($sig.Status -eq 'HashMismatch' -or $sig.Status -eq 'NotTrusted') {
+                    throw "Refusing to load System.Data.SQLite.dll due to invalid Authenticode signature status: $($sig.Status)"
+                }
+                Add-Type -Path $resolvedDll
                 Write-Host "SQLite assembly loaded successfully." -ForegroundColor Green
             } catch {
                 throw "Failed to load System.Data.SQLite assembly: $_"
