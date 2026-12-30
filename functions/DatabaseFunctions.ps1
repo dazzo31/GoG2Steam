@@ -35,6 +35,10 @@ function Initialize-SQLiteConnection {
         # Try to load SQLite assembly if found
         if (Test-Path $sqliteDll) {
             try {
+                $moduleSig = Get-AuthenticodeSignature -FilePath $sqliteDll
+                if ($moduleSig.Status -ne 'Valid') {
+                    throw "Refusing to load System.Data.SQLite.dll from PowerShell module due to invalid Authenticode signature status: $($moduleSig.Status)"
+                }
                 Add-Type -Path $sqliteDll
                 Write-Host "SQLite assembly loaded successfully from PowerShell module." -ForegroundColor Green
                 $sqliteAssemblyLoaded = $true
@@ -50,7 +54,7 @@ function Initialize-SQLiteConnection {
         # If not loaded, try installing and loading via NuGet
         if (-not $sqliteAssemblyLoaded) {
             # Check if package is installed
-            $sqlitePackageInstalled = Get-Package -Name System.Data.SQLite.Core -ErrorAction SilentlyContinue
+            $sqlitePackageInstalled = Get-Package -Name System.Data.SQLite.Core -RequiredVersion 1.0.119 -ErrorAction SilentlyContinue
 
             if (-not $sqlitePackageInstalled) {
                 if ($NoInstall) { throw 'SQLite dependency is missing. Install it before running a dry run.' }
@@ -69,8 +73,20 @@ function Initialize-SQLiteConnection {
                         Register-PSRepository -Default | Out-Null
                     }
                     
-                    # Install System.Data.SQLite package
-                    Install-Package System.Data.SQLite.Core -RequiredVersion 1.0.119 -Force -Scope CurrentUser | Out-Null
+                    # Ensure NuGet package source is explicitly registered
+                    $nugetSourceUrl = 'https://www.nuget.org/api/v2'
+                    $nugetSource = Get-PackageSource -ProviderName NuGet -ErrorAction SilentlyContinue |
+                        Where-Object { $_.Location -eq $nugetSourceUrl -or $_.Location -eq 'https://api.nuget.org/v3/index.json' } |
+                        Select-Object -First 1
+                    if (-not $nugetSource) {
+                        Register-PackageSource -Name 'nuget.org' -Location $nugetSourceUrl -ProviderName NuGet -Force | Out-Null
+                        $nugetSourceName = 'nuget.org'
+                    } else {
+                        $nugetSourceName = $nugetSource.Name
+                    }
+
+                    # Install System.Data.SQLite package from pinned NuGet provider and source
+                    Install-Package -Name System.Data.SQLite.Core -RequiredVersion 1.0.119 -ProviderName NuGet -Source $nugetSourceName -Force -Scope CurrentUser | Out-Null
                     $sqlitePackageInstalled = Get-Package -Name System.Data.SQLite.Core -RequiredVersion 1.0.119 -ErrorAction Stop
                     Write-Host "SQLite package installed successfully." -ForegroundColor Green
                 } catch {
@@ -105,7 +121,7 @@ function Initialize-SQLiteConnection {
                     throw "Could not locate System.Data.SQLite.dll in installed package directory."
                 }
                 $sig = Get-AuthenticodeSignature -FilePath $resolvedDll
-                if ($sig.Status -eq 'HashMismatch' -or $sig.Status -eq 'NotTrusted') {
+                if ($sig.Status -ne 'Valid') {
                     throw "Refusing to load System.Data.SQLite.dll due to invalid Authenticode signature status: $($sig.Status)"
                 }
                 Add-Type -Path $resolvedDll
